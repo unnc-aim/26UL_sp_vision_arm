@@ -1,0 +1,30 @@
+# IDE / Editor
+.vscode/
+.github/
+*.swp
+*~
+
+# Build & ROS 2 Colcon artifacts
+build/
+build_*/
+install/
+log/
+
+# Runtime logs, recordings & captured samples
+logs/
+*.log
+MvSdkLog/
+imgs/
+patterns/
+records/
+records_24/
+records_25/
+records_new/
+records_auto_buff_big/
+assets/img_with_q/
+Camera/
+testvideos/
+watchdog.sh
+
+# External nested ROS 2 referee package (separate git repo)
+src/26UL_dji_referee_protocol/
