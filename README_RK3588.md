@@ -1,6 +1,6 @@
-# 26UL_sp_vision_25_rosy（RK3588 原生移植版）
+# 26UL_sp_vision_arm
 
-基于同济 SuperPower `sp_vision_25` 改造的 **RoboMaster 2026 哨兵 / 自瞄视觉系统（RK3588 ARM64 专属版）**。  
+基于同济 SuperPower `sp_vision_25` 改造的 **RoboMaster 2026 哨兵 / 自瞄视觉系统（RK3588)**。  
 项目已彻底移除原 x86 OpenVINO 依赖，全面适配 **RKNN 3 核 NPU 并行推理 + RGA DMA-BUF 硬件预处理 + Cortex-A55 小核异步可视化 + ROS 2 Jazzy**，在接相机开启可视化调试状态下实测稳定 **110–150 FPS**。
 
 ---
@@ -19,12 +19,6 @@
 | **内存** | 16 GB LPDDR4X（可用约 15 GiB） | 充裕支持 3 路 DMA-BUF 与多核权重共享 |
 | **操作系统与基础库** | Ubuntu 24.04.5 LTS（内核 `Linux 6.1.118 aarch64`） | ROS 2 Jazzy、OpenCV 4.6.0、Eigen 3.4.0、yaml-cpp、fmt、spdlog |
 | **工业相机** | 海康机器人 GigE / USB3（当前实测 `MV-CS016-10GC`, `1440×1080`） | 海康 MVS SDK（`/opt/MVS`），需加载 `/etc/profile` 中的 `MVCAM_*` 环境变量 |
-
-### 1.2 RK3588 异构算力分配策略
-
-- **为什么用 RKNN + RGA 替代 OpenVINO**：OpenVINO 在 ARM64 上仅有纯 CPU 后端，且部分 YOLOv8 算子在 ARM NEON 上直接报错；RKNN 可直接驱动 3 核 NPU（混合量化 INT8 主干 + FP16 输出头），单核延迟 `~38 ms`，3 核并行吞吐达 **`107+ FPS`**。
-- **为什么 RGA 必须用预分配 DMA-BUF**：真机实测若用 `virtualaddr` 每帧动态映射 `cv::Mat`，`get_user_pages` + Cache 刷写耗时 `5.90 ms`（比 OpenCV CPU `5.67 ms` 还慢）；改用 `/dev/dma_heap/system` 预分配并提前 `importbuffer_fd` 复用后，单帧预处理降至 **`3.01 ms`** 且释放大量 CPU。
-- **为什么可视化线程绑 A55 小核**：画框、`0.33×` 缩放与 ROS 2 DDS 图像发布在 A55（CPU 0–3）独立运行，与主循环通过容量为 1 的“最新帧槽位”（丢旧保新 + `std::move`）解耦，主循环交接仅 **`0.001–0.003 ms`**。
 
 ---
 
@@ -48,7 +42,7 @@ flowchart LR
 
 ```text
 26UL_sp_vision_25_rosy/
-├── CMakeLists.txt                  # 顶层构建（纯 RKNN + RGA，零 OpenVINO）
+├── CMakeLists.txt                  # 顶层构建
 ├── assets/
 │   ├── Infantry-v8n_hybrid.rknn    # RK3588 装甲板 4 点检测模型（INT8主干+FP16输出头, 640x480）
 │   ├── tiny_resnet.onnx            # 传统方法 / 14ch 模型用的数字分类器（按需加载）
@@ -62,7 +56,7 @@ flowchart LR
 │   ├── auto_aim/
 │   │   ├── yolos/rknn_yolo.{hpp,cpp}       # RKNN 推理 + 21ch/14ch/22ch/50ch 统一后处理
 │   │   ├── multithread/mt_detector.{hpp,cpp} # 3 核 NPU 并发流水线（rknn_dup_context）
-│   │   ├── classifier.{hpp,cpp}            # OpenCV DNN CPU 数字分类器（按需构造）
+│   │   ├── classifier.{hpp,cpp}            # OpenCV DNN CPU 数字分类器
 │   │   ├── detector / solver / tracker / aimer / shooter / planner(TinyMPC)
 │   └── omniperception/             # 目标过滤、优先级决策与多相机全向感知
 ├── tools/
@@ -109,24 +103,24 @@ flowchart LR
 ### 3.3 ROS 2 与自定义消息工作空间（编译 `sentry` 必需）
 
 - **ROS 2 Jazzy**（`/opt/ros/jazzy`）：依赖 `ament_cmake`、`rclcpp`、`std_msgs`、`sensor_msgs`、`rosidl_typesupport_cpp`、`fastcdr`；可视化调试依赖 `rqt_image_view`（`ros-jazzy-rqt-image-view`）。
-- **`sp_msgs`**（位于 `~/Sp_msgs/install/setup.bash`）：提供 `AutoAimCommandMsg`、`AutoaimTargetMsg`、`EnemyStatusMsg` 自定义消息。
-- **`dji_referee_protocol`**（位于 `~/referee_ws/install/setup.bash` 或仓库 `src/26UL_dji_referee_protocol/`）：提供裁判系统 `SelfColor`、`Constants` 等自定义消息。
+- **`sp_msgs`**（位于 `~/Sp_msgs/install/setup.bash`）（如果换了板子位置当我没说）：提供 `AutoAimCommandMsg`、`AutoaimTargetMsg`、`EnemyStatusMsg` 自定义消息。
+- **`dji_referee_protocol`**（位于 `~/referee_ws/install/setup.bash` 或仓库 `src/26UL_dji_referee_protocol/`）（同上）：提供裁判系统 `SelfColor`、`Constants` 等自定义消息。
 
 ### 3.4 工业相机驱动 SDK
 
-- **海康机器人 MVS SDK（ARM64）**：安装于 `/opt/MVS`，运行前必须 `source /etc/profile` 加载 `MVCAM_COMMON_RUNENV=/opt/MVS/lib` 与 `LD_LIBRARY_PATH=/opt/MVS/lib/aarch64`（否则枚举相机将报错 `0x80000006`）；链接库亦内置于 `io/hikrobot/lib/arm64`。
+- **海康机器人 MVS SDK（ARM64）**：安装于 `/opt/MVS`，运行前必须 `source /etc/profile` 加载 `MVCAM_COMMON_RUNENV=/opt/MVS/lib` 与 `LD_LIBRARY_PATH=/opt/MVS/lib/aarch64`；链接库亦内置于 `io/hikrobot/lib/arm64`。
 - **迈德威视 MVSDK（ARM64）**：链接库已内置于 `io/mindvision/lib/arm64`。
 
-### 3.5 模型离线转换依赖（仅 x86_64 开发机，板端运行不需要）
+### 3.5 模型离线转换依赖（用于将onnx文件转换成rknn文件）
 
 - **`rknn-toolkit2==2.3.2`**（必须与板端 `librknnrt.so` 版本一致，仅支持 x86_64 Linux / WSL Docker）
-- **Python 3.10 依赖**：`numpy==1.26.4`、`onnx==1.16.1`、`onnxruntime==1.18.1`、`opencv-python-headless==4.10.0.84`、`protobuf==4.25.4`、`ruamel.yaml`、`scipy==1.13.1`、`torch==2.4.0+cpu`（已封装为本地 Docker 镜像 `rknn-toolkit2:2.3.2-cpu`）。
+- **Python 3.10 依赖**：`numpy==1.26.4`、`onnx==1.16.1`、`onnxruntime==1.18.1`、`opencv-python-headless==4.10.0.84`、`protobuf==4.25.4`、`ruamel.yaml`、`scipy==1.13.1`、`torch==2.4.0+cpu`。
 
 ---
 
 ## 四、编译、测试与使用教程
 
-### 4.1 环境准备与编译
+### 4.1 环境准备与编译（仅适用于当前RK3588）
 
 ```bash
 cd ~/26UL_sp_vision_25_rosy
@@ -182,7 +176,7 @@ cmake --build build -j$(nproc)
 
 ---
 
-### 4.4 实车运行与可视化调试（`sentry`）
+### 4.4 可视化调试（`sentry`）
 
 1. **核对 `configs/sentry.yaml` 核心参数**：
    ```yaml
@@ -233,7 +227,7 @@ cmake --build build -j$(nproc)
 
 ### 4.5 自定义 YOLO 模型转 `.rknn` 教程
 
-`rknn-toolkit2==2.3.2` 需在 **x86_64 Linux**（或本地已构建好的 Docker 镜像 `rknn-toolkit2:2.3.2-cpu`）下运行：
+`rknn-toolkit2==2.3.2` 需在 **x86_64 Linux** 下运行：
 
 ```bash
 # 推荐混合量化模式（INT8 主干 + FP16 输出头，避免 [0..1] 概率被 [0..640] 坐标量化压零）
