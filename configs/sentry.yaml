@@ -4,10 +4,9 @@ auto_aim_enemy: true
 auto_aim_red: false
 auto_aim_blue: true
 
+#---进攻策略（如果装甲板出现巨大变化可能需要进行大变更）--#
 autoaim_decide_mode: 1
 
-# ^这个不给文档就不好意思了哈
-#
 # const PriorityMap mode1 = {
 #   {auto_aim::ArmorName::one, auto_aim::ArmorPriority::second},
 #   {auto_aim::ArmorName::two, auto_aim::ArmorPriority::forth},
@@ -36,9 +35,7 @@ camera_name: "hikrobot"
 rotate_180_deg: true
 exposure_ms: 10
 gain: 16
-serial_number: "DA2886440" # 2026.3.17 当前调试车上的
-# serial_number: "DA7447428" # 2026.3.21 sentry
-# vid_pid: "2bdf:0001"
+serial_number: "DA2886440" # 2026.12.11 fireflyd RK3588上的，用的对应的海康工业相机。
 
 #####-----日志/Profiler/ros2图像节点参数-----#####
 profile_log_enabled: true
@@ -54,10 +51,10 @@ overlay_font_scale: 2.0 # 叠加层字体缩放，1.0 为原始大小，3.0 保�
 #####-----ROS2参数-----#####
 nav_subscriber:
   ros__parameters:
-    imu_topic: "/gimbal_imu_read"  # IMU话题，原sn4587585已不可用
+    imu_topic: "/gimbal_imu_read"  # IMU话题
 
 #####-----神经网络/预测参数-----#####
-use_traditional: false
+use_traditional: false    # 若为true，则转向传统的 OpenCV 检测
 min_confidence: 0.5
 use_kalman: true
 

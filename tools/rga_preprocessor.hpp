@@ -1,3 +1,7 @@
+/*用rga实现将多个CPU操作
+  实现将 image 的缩放和 BGR 到 RGB 的转化合并成一次硬件操作，进而节省性能
+*/
+
 #ifndef TOOLS__RGA_PREPROCESSOR_HPP
 #define TOOLS__RGA_PREPROCESSOR_HPP
 
@@ -19,14 +23,15 @@ public:
   RgaPreprocessor() = default;
   ~RgaPreprocessor();
 
+  // 由于操作的是硬件内存，防止出现拷贝的情况
   RgaPreprocessor(const RgaPreprocessor &) = delete;
   RgaPreprocessor & operator=(const RgaPreprocessor &) = delete;
 
-  // Letterbox resize BGR src -> RGB/BGR dst (dst_w x dst_h, uint8 NHWC).
-  // Returns pointer to contiguous uint8 buffer (dst_w * dst_h * 3) valid until next call.
+  // 将相机拍到的 BGR 图片转化成模型需要的 uint8 连续内存块（当然也进行了部分预处理）
   uint8_t * process(
     const cv::Mat & src_bgr, int dst_w, int dst_h, bool to_rgb, double & out_scale);
 
+  // 排查性能用的接口，特地标注
   bool using_rga() const { return rga_active_; }
 
 private:

@@ -16,6 +16,7 @@ add_library(auto_aim OBJECT
     yolos/rknn_yolo.cpp
     multithread/commandgener.cpp
     multithread/mt_detector.cpp
+    pipeline.cpp
     planner/planner.cpp
 )
 

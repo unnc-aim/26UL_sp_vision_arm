@@ -26,15 +26,23 @@ namespace multithread
 class MultiThreadDetector
 {
 public:
+  /* 
+    读取配置文件，把模型加载进NPU。
+    复制出3份 NPU 上下文
+    直接启动3个后台线程
+  */
   MultiThreadDetector(const std::string & config_path, bool debug = false);
   ~MultiThreadDetector();
 
+  // 将采集的图片分配给空闲的NPU线程
   void push(cv::Mat img, std::chrono::steady_clock::time_point t);
 
   void stop();
 
+  // 取处理后的图片，用于后续的PnP和EKF解算
   std::tuple<std::list<Armor>, std::chrono::steady_clock::time_point> pop();
 
+  // 多返回一个原始图片，用于调试
   std::tuple<cv::Mat, std::list<Armor>, std::chrono::steady_clock::time_point> debug_pop();
 
 private:
@@ -58,7 +66,7 @@ private:
   RknnYolo postprocessor_;
 
   std::vector<rknn_context> rknn_ctxs_;
-  std::vector<std::thread> rknn_workers_;
+  std::vector<std::thread> rknn_workers_;   // 管理三个线程，分别代表NPU的0，1，2三个核
   int rknn_in_w_{640};
   int rknn_in_h_{480};
   int rknn_in_c_{3};
