@@ -152,7 +152,7 @@ void MultiThreadDetector::push(cv::Mat img, std::chrono::steady_clock::time_poin
     tools::logger()->debug("[MultiThreadDetector] RKNN job queue full, dropping oldest");
     job_queue_.pop_front();
   }
-  job_queue_.push_back({next_push_seq_++, img.clone(), t});
+  job_queue_.push_back({next_push_seq_++, std::move(img), t});
   job_cv_.notify_one();
 }
 

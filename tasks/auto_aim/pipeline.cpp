@@ -258,15 +258,17 @@ void AutoAimPipeline::start_viz_thread()
         }
       }
 
+      // Isolate buffer before in-place overlay drawing in case upstream shares refcount (e.g., timeout fallback)
+      cv::Mat overlay_img = frame.img.clone();
       draw_autoaim_overlay(
-        frame.img, frame.armors, frame.command, frame.tracker_state, frame.search_color,
+        overlay_img, frame.armors, frame.command, frame.tracker_state, frame.search_color,
         frame.self_color, frame.fps, overlay_font_scale_, frame.aim_point_px);
 
       cv::Mat scaled_overlay;
       if (viz_scale_ < 0.999) {
-        cv::resize(frame.img, scaled_overlay, {}, viz_scale_, viz_scale_);
+        cv::resize(overlay_img, scaled_overlay, {}, viz_scale_, viz_scale_);
       } else {
-        scaled_overlay = std::move(frame.img);
+        scaled_overlay = std::move(overlay_img);
       }
 
       hooks_.on_viz_frame(scaled_raw, scaled_overlay);
@@ -334,7 +336,7 @@ void AutoAimPipeline::run(tools::Exiter & exiter)
       while (!exiter.exit() && !stop_requested_.load()) {
         camera_.read(cap_img, cap_ts);
         if (!cap_img.empty()) {
-          mt_detector_->push(cap_img, cap_ts);
+          mt_detector_->push(std::move(cap_img), cap_ts);
         }
       }
       mt_detector_->stop();
