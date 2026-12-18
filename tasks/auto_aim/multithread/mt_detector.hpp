@@ -55,15 +55,14 @@ private:
   struct RknnResult
   {
     cv::Mat img;
-    cv::Mat output;
-    double scale{1.0};
+    std::list<Armor> armors;
     std::chrono::steady_clock::time_point t;
   };
 
   void rknn_worker_loop(int worker_id);
 
-  // Postprocess-only RknnYolo (init_context=false, zero duplicate NPU context)
-  RknnYolo postprocessor_;
+  std::string config_path_;
+  bool debug_{false};
 
   std::vector<rknn_context> rknn_ctxs_;
   std::vector<std::thread> rknn_workers_;   // 管理三个线程，分别代表NPU的0，1，2三个核

@@ -29,11 +29,12 @@ std::vector<unsigned char> load_binary_file(const std::string & path)
 }  // namespace
 
 MultiThreadDetector::MultiThreadDetector(const std::string & config_path, bool debug)
-: postprocessor_(config_path, debug, false)
+: config_path_(config_path), debug_(debug)
 {
   auto yaml = YAML::LoadFile(config_path);
-  const std::string & model_path = postprocessor_.model_path();
-  rknn_input_rgb_ = postprocessor_.input_rgb();
+  RknnYolo meta(config_path_, debug_, false);
+  const std::string & model_path = meta.model_path();
+  rknn_input_rgb_ = meta.input_rgb();
 
   int num_workers = yaml["rknn_num_threads"] ? yaml["rknn_num_threads"].as<int>() : 3;
   num_workers = std::max(1, std::min(3, num_workers));
@@ -105,6 +106,7 @@ void MultiThreadDetector::rknn_worker_loop(int worker_id)
 {
   rknn_context ctx = rknn_ctxs_[worker_id];
   tools::RgaPreprocessor preproc;
+  RknnYolo postprocessor(config_path_, debug_, false);
   while (true) {
     RknnJob job;
     {
@@ -125,21 +127,21 @@ void MultiThreadDetector::rknn_worker_loop(int worker_id)
     inputs[0].size = static_cast<uint32_t>(rknn_in_w_ * rknn_in_h_ * rknn_in_c_);
     inputs[0].buf = input_buf;
 
-    cv::Mat output_copy;
+    std::list<Armor> armors;
     if (rknn_inputs_set(ctx, 1, inputs) >= 0 && rknn_run(ctx, nullptr) >= 0) {
       rknn_output outputs[1]{};
       outputs[0].index = 0;
       outputs[0].want_float = 1;
       if (rknn_outputs_get(ctx, 1, outputs, nullptr) >= 0) {
         cv::Mat out_mat(rknn_out_dim1_, rknn_out_dim2_, CV_32F, outputs[0].buf);
-        output_copy = out_mat.clone();
+        armors = postprocessor.postprocess(scale, out_mat, job.img, 0);
         rknn_outputs_release(ctx, 1, outputs);
       }
     }
 
     {
       std::lock_guard<std::mutex> lk(result_mtx_);
-      ready_results_[job.seq] = {std::move(job.img), std::move(output_copy), scale, job.t};
+      ready_results_[job.seq] = {std::move(job.img), std::move(armors), job.t};
     }
     result_cv_.notify_all();
   }
@@ -170,9 +172,7 @@ std::tuple<std::list<Armor>, std::chrono::steady_clock::time_point> MultiThreadD
     next_pop_seq_ = it->first + 1;
     ready_results_.erase(it);
   }
-  if (res.output.empty()) return {std::list<Armor>{}, res.t};
-  auto armors = postprocessor_.postprocess(res.scale, res.output, res.img, 0);
-  return {std::move(armors), res.t};
+  return {std::move(res.armors), res.t};
 }
 
 std::tuple<cv::Mat, std::list<Armor>, std::chrono::steady_clock::time_point>
@@ -192,11 +192,7 @@ MultiThreadDetector::debug_pop()
     next_pop_seq_ = it->first + 1;
     ready_results_.erase(it);
   }
-  std::list<Armor> armors;
-  if (!res.output.empty()) {
-    armors = postprocessor_.postprocess(res.scale, res.output, res.img, 0);
-  }
-  return {std::move(res.img), std::move(armors), res.t};
+  return {std::move(res.img), std::move(res.armors), res.t};
 }
 
 }  // namespace multithread
