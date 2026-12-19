@@ -1,7 +1,7 @@
 # 26UL_sp_vision_arm
 
-基于同济 SuperPower `sp_vision_25` 改造的 **RoboMaster 2026 哨兵 / 自瞄视觉系统（RK3588)**。  
-项目已彻底移除原 x86 OpenVINO 依赖，全面适配 **RKNN 3 核 NPU 并行推理 + RGA DMA-BUF 硬件预处理 + Cortex-A55 小核异步可视化 + ROS 2 Jazzy**，在接相机开启可视化调试状态下实测稳定 **110–150 FPS**。
+基于同济 SuperPower `sp_vision_25` 改造的 **RoboMaster 2026 哨兵 / 自瞄视觉系统(RK3588)**。  
+项目已彻底移除原 x86 OpenVINO 依赖，全面适配 **RKNN 3 核 NPU 并行推理 + RGA DMA-BUF 硬件预处理 + Cortex-A55 小核异步可视化 + ROS 2 Jazzy**，在接相机开启 ROS 2 可视化调试状态下当前实测为 **65 FPS**。
 
 ---
 
@@ -243,8 +243,4 @@ python3 scripts/convert_onnx_to_rknn.py \
 
 ## 五、实测性能参考（RK3588 + `MV-CS016-10GC` `1440×1080`）
 
-| 优化阶段 | 单帧主循环耗时 | 实测帧率 |
-| :--- | :---: | :---: |
-| 初始单线程 + 单相机重复推理 | `~100 ms` | `~10 FPS` |
-| 3 核 RKNN NPU + 消除重复推理 | `~15.4 ms` | `~65 FPS` |
-| **当前最终版（RGA DMA-BUF + 3 核 RKNN + A55 异步可视化 `0.33×`）** | **`6.6 – 8.9 ms`** | **`112 – 150 FPS`** |
+- **当前实测（接相机开启 ROS 2 可视化调试）**：**`65 FPS`**（暂无其他模式实测数据）。
